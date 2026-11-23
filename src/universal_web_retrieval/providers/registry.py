@@ -17,6 +17,7 @@ from .deepseek import DeepSeekProvider
 from .jina import JinaProvider
 from .kimi import KimiProvider
 from .tavily import TavilyProvider
+from .webz import WebzProvider
 from .yuanbao import YuanbaoProvider
 from .zhipu import ZhipuProvider
 
@@ -35,11 +36,12 @@ _REGISTRY: Dict[str, Provider] = {
         ZhipuProvider(),
         BraveProvider(),
         JinaProvider(),
+        WebzProvider(),
     )
 }
 
 _BUILD_ORDER: tuple = ("anysearch", "tavily", "ddgs", "yuanbao", "bocha", "deepseek",
-                       "kimi", "zhipu", "brave", "jina")
+                       "kimi", "zhipu", "brave", "jina", "webz")
 
 
 def registry() -> Dict[str, Provider]:

@@ -322,7 +322,7 @@ def test_list_providers_lists_every_known_provider():
     payload = json.loads(server.list_providers_tool())
     names = [row["name"] for row in payload["providers"]]
     assert names == ["anysearch", "tavily", "ddgs", "yuanbao", "bocha", "deepseek",
-                     "kimi", "zhipu", "brave", "jina"]
+                     "kimi", "zhipu", "brave", "jina", "webz"]
     for row in payload["providers"]:
         assert set(row["capabilities"]) <= {"search", "fetch"}
         assert row["kind"] in {"search", "fetch", "answer"}

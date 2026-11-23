@@ -82,7 +82,8 @@ src/universal_web_retrieval/
     ├── kimi.py          # Kimi/Moonshot search + search_pro + fetch (REST, Bearer)
     ├── zhipu.py         # Zhipu BigModel web_search (REST, Bearer)
     ├── brave.py         # Brave Search API (REST, X-Subscription-Token)
-    └── jina.py          # Jina Reader r.jina.ai (keyless or Bearer, fetch only)
+    ├── jina.py          # Jina Reader r.jina.ai (keyless or Bearer, fetch only)
+    └── webz.py          # Webz.io News Search (REST, Bearer — news-only, keyed)
 ```
 
 ## Installation
@@ -141,6 +142,7 @@ Unknown names, providers lacking the capability, and disabled providers are drop
 | `MOONSHOT_API_KEY` (alias `KIMI_API_KEY`) | for `kimi` | Kimi / Moonshot platform key |
 | `ZHIPU_API_KEY` (alias `BIGMODEL_API_KEY`) | for `zhipu` | Zhipu BigModel (智谱) key |
 | `BRAVE_API_KEY` | for `brave` | Brave Search API subscription token |
+| `WEBZ_API_TOKEN` | for `webz` | Webz.io News Search API token (required — no keyless mode) |
 | `JINA_API_KEY` | no | Jina Reader key — optional (keyless 20 RPM, with free key 500 RPM) |
 | `UWR_KIMI_SEARCH_TIER` | no | `basic` (default) → `/v1/tools/search` $0.002/call; `pro` → `/v1/tools/search_pro` $0.003/call |
 | `UWR_ZHIPU_ENGINE` | no | `search_std` (default) / `search_pro` / `search_pro_sogou` / `search_pro_quark` |
@@ -168,6 +170,7 @@ Unknown names, providers lacking the capability, and disabled providers are drop
 | `UWR_KIMI_BASE_URL` | no | `https://api.moonshot.cn` (default) or `https://api.moonshot.ai` (international) |
 | `UWR_ZHIPU_BASE_URL` | no | Default `https://open.bigmodel.cn` |
 | `UWR_BRAVE_BASE_URL` | no | Default `https://api.search.brave.com` |
+| `UWR_WEBZ_CONNECT_TIMEOUT` / `UWR_WEBZ_TIMEOUT` | no | Webz timeouts (5s / 20s) |
 | `UWR_JINA_BASE_URL` | no | Default `https://r.jina.ai` |
 
 Every key is read **at call time**, so a restart of the MCP server process is enough for new values to take effect (for Hermes: the `mcp_servers` env is frozen at gateway start — restart the gateway or kill the child process).

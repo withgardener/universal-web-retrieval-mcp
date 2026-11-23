@@ -82,6 +82,10 @@ def brave_api_key() -> str:
     return (os.environ.get("BRAVE_API_KEY") or "").strip()
 
 
+def webz_api_key() -> str:
+    return (os.environ.get("WEBZ_API_TOKEN") or "").strip()
+
+
 def jina_api_key() -> str:
     """Optional: Jina Reader works without a key (lower rate limit)."""
     return (os.environ.get("JINA_API_KEY") or "").strip()
@@ -124,6 +128,10 @@ def zhipu_timeout() -> tuple:
 def brave_timeout() -> tuple:
     return (_float_env("UWR_BRAVE_CONNECT_TIMEOUT", 5.0),
             _float_env("UWR_BRAVE_TIMEOUT", 20.0))
+
+def webz_timeout() -> tuple:
+    return (_float_env("UWR_WEBZ_CONNECT_TIMEOUT", 5.0),
+            _float_env("UWR_WEBZ_TIMEOUT", 20.0))
 
 def jina_timeout() -> tuple:
     # Reader drives a headless browser, so its read budget is wider than the

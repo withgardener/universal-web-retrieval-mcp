@@ -2,6 +2,12 @@
 
 All notable changes to this project. Format: Keep a Changelog; versioning: SemVer.
 
+## Unreleased
+
+### Added
+
+- **Webz.io News Search** (`webz`) — keyed provider for the official `GET https://api.webz.io/api/news` endpoint (`WEBZ_API_TOKEN` required, `Authorization: Bearer`). Global news index covering recent articles (default last ~30 days), accepts the same natural-language query plus `language`/`country`/`published`/`sentiment`/`domain`/`ticker` filters. Search-only (`Capability.SEARCH`), appended to `_BUILD_ORDER` at the end; opt-in via `UWR_SEARCH_CHAIN` or a per-call `providers` override. Snippets are capped at ~500 chars and the full `posts` payload stays untouched. Not in any default chain.
+
 ## 0.3.1 — 2026-11-14
 
 Hardening release: correctness and security fixes from an independent review. No
