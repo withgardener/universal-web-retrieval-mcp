@@ -338,6 +338,19 @@ Every one of those links is either free or priced per call (see the table below)
 - **Keep `ddgs` last** — keyless, no quota, the floor of the chain.
 - **Never put `jina` in a default chain** — it works without a key, so a stale/keyless deployment would start sending every fetch through it. Add it explicitly when you want its Markdown quality, e.g. `UWR_FETCH_CHAIN: anysearch,tavily,jina,ddgs`.
 
+## Search cache
+
+Set `UWR_CACHE_ENABLED=true` to share identical concurrent searches and
+reuse successful non-empty answers in memory. Off by default. Each router
+keeps up to `UWR_CACHE_MAX_ENTRIES` (default 256) for `UWR_CACHE_TTL`
+seconds (default 300). Set TTL to 0 for concurrent sharing only.
+Explicit Python deadlines and fetch calls bypass reuse. Failed or skipped
+attempts prevent storage. Keys distinguish query, limit, mode, ordered
+providers, credentials and process environment. Cached attempts and latency
+describe the original search. Results can contain sensitive data and remain in
+memory until eviction or process exit. Use separate processes for distinct
+trust domains and leave caching off for time-sensitive workloads.
+
 ## Search modes
 
 `web_search` has two modes. The default is unchanged from every earlier release.

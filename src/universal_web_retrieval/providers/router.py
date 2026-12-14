@@ -49,6 +49,7 @@ from .. import netguard
 from ..errors import (AuthMode, Capability, InvalidInputError, Provider, ProviderError,
                       SearchResult, FetchResult)
 from ..fanout import merge_results
+from ..search_cache import SearchCache, search_key
 from ..redact import scrub_diagnostic
 from . import registry as _registry
 
@@ -154,6 +155,7 @@ class ProviderRouter:
                                                else _registry.build_registry())
         # Optional capability -> list injection point (tests / embedding). When a
         # capability is present here it wins over env chains and the registry.
+        self._cache = SearchCache()
         self._providers: Dict[Capability, List[Provider]] = {}
 
     # ---- chain resolution ---------------------------------------------
@@ -233,10 +235,20 @@ class ProviderRouter:
                mode: Optional[str] = None) -> SearchResult:
         if not query or not query.strip():
             raise InvalidInputError("query must be a non-empty string")
-        if _search_mode(mode) == "fanout":
-            return self._fanout(query, limit, deadline=deadline, providers=providers)
-        return self._walk(Capability.SEARCH, query=query, limit=limit,
-                          deadline=deadline, providers=providers)
+        selected = _search_mode(mode)
+
+        def load():
+            if selected == "fanout":
+                return self._fanout(query, limit, deadline=deadline, providers=providers)
+            return self._walk(Capability.SEARCH, query=query, limit=limit,
+                              deadline=deadline, providers=providers)
+
+        # An explicit deadline belongs to this caller alone.
+        if deadline is not None or not config.cache_enabled():
+            return load()
+        chain = self.chain(Capability.SEARCH, providers)
+        key = search_key(query, limit, selected, chain)
+        return self._cache.run(key, load, config.chain_deadline())
 
     def fetch(self, url: str, *, deadline: Optional[float] = None,
               providers: Optional[Sequence[str]] = None) -> FetchResult:
