@@ -36,6 +36,11 @@ def _float_env(name: str, default: float) -> float:
         return default
 
 
+def cache_enabled() -> bool:
+    value = os.environ.get("UWR_CACHE_ENABLED", "").strip().lower()
+    return value in ("1", "true", "yes", "on")
+
+
 def anysearch_api_key() -> str:
     return (os.environ.get("ANYSEARCH_API_KEY") or "").strip()
 
