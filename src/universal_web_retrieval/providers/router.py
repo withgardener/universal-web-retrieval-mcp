@@ -47,6 +47,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from ..capacity import capacity
 from .. import config
 from .. import netguard
+from ..circuit import CircuitOpen, circuits
 from ..errors import (AuthMode, Capability, InvalidInputError, Provider, ProviderError,
                       SearchResult, FetchResult)
 from ..fanout import merge_results
@@ -109,7 +110,10 @@ def _fanout_call(provider: Provider, query: str, limit: int,
     """
     started = time.monotonic()
     try:
-        result = provider.search(query, limit, timeout_override=budget)
+        with circuits.attempt(provider, Capability.SEARCH):
+            result = provider.search(query, limit, timeout_override=budget)
+    except CircuitOpen:
+        return {"outcome": "skipped:circuit", "finished_at": time.monotonic()}
     except ProviderError as exc:
         return {"outcome": "error", "error": str(exc),
                 "auth_failure": bool(getattr(exc, "auth_failure", False)),
@@ -324,11 +328,12 @@ class ProviderRouter:
             # Hard upper bound: each attempt gets min(provider timeout, remaining),
             # so one slow provider can never push the walk past the deadline.
             try:
-                if capability == Capability.SEARCH:
-                    result = provider.search(kwargs["query"], kwargs["limit"],
-                                             timeout_override=remaining)
-                else:
-                    result = provider.fetch(kwargs["url"], timeout_override=remaining)
+                with circuits.attempt(provider, capability):
+                    if capability == Capability.SEARCH:
+                        result = provider.search(kwargs["query"], kwargs["limit"],
+                                                 timeout_override=remaining)
+                    else:
+                        result = provider.fetch(kwargs["url"], timeout_override=remaining)
                 hits = (list(getattr(result, "results", None) or [])
                         if capability == Capability.SEARCH else None)
                 if hits is not None and not hits:
@@ -341,6 +346,9 @@ class ProviderRouter:
                     continue
                 result.attempts = attempts + [{"provider": name, "outcome": "ok"}]
                 return result
+            except CircuitOpen:
+                _skip(name, "circuit")
+                errors.append(f"{name}: skipped (circuit open)")
             except ProviderError as exc:
                 attempts.append({"provider": name, "outcome": f"error:{str(exc)[:150]}"})
                 errors.append(f"{name}({provider.mode().value}): {str(exc)[:150]}")
@@ -457,6 +465,8 @@ class ProviderRouter:
                     # Unreachable: any OK record is a success, handled by the
                     # caller before it builds a failure message.
                     continue
+                elif record["outcome"] == "skipped:circuit":
+                    errors.append(f"{name}: skipped (circuit open)")
                 elif record["outcome"] == "skipped:grace":
                     errors.append(f"{name}: skipped (grace elapsed before it answered)")
                 elif record["outcome"] == "skipped:deadline":

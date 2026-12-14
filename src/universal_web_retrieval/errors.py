@@ -24,10 +24,11 @@ class ProviderError(Exception):
     """Base for provider failures. `fallback_eligible` decides chain continuation."""
 
     def __init__(self, message: str, *, fallback_eligible: bool = True,
-                 auth_failure: bool = False):
+                 auth_failure: bool = False, transient: bool = False):
         super().__init__(message)
         self.fallback_eligible = fallback_eligible
         self.auth_failure = auth_failure
+        self.transient = transient
         # Chain-level failures carry the per-provider outcome trail.
         self.attempts: List[Dict[str, str]] = []
 
@@ -49,12 +50,12 @@ def classify_http_error(status: int, body: str, *, authenticated: bool) -> Provi
         return ProviderError(f"HTTP {status}: {text}", fallback_eligible=True,
                              auth_failure=authenticated)
     if status == 429:
-        return ProviderError(f"HTTP 429 rate limited: {text}")
+        return ProviderError(f"HTTP 429 rate limited: {text}", transient=True)
     if status == 402:
         # Payment required (DeepSeek: insufficient balance). Never retried in-process.
         return ProviderError(f"HTTP 402 insufficient balance / arrears: {text}")
     if 500 <= status < 600:
-        return ProviderError(f"HTTP {status} upstream error: {text}")
+        return ProviderError(f"HTTP {status} upstream error: {text}", transient=True)
     # Other 4xx: request-level problem, but could be provider-specific quirks —
     # treat as fallback-eligible so the chain still makes progress.
     return ProviderError(f"HTTP {status}: {text}")
@@ -252,3 +253,4 @@ class Provider(ABC):
         if isinstance(configured, tuple):
             return tuple(min(value, override) for value in configured)
         return min(configured, override)
+
