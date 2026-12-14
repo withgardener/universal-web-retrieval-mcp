@@ -337,10 +337,15 @@ def fanout_providers() -> int:
     return max(1, _int_env("UWR_SEARCH_FANOUT", DEFAULT_FANOUT_PROVIDERS))
 
 
+def fanout_wait_for_hit() -> bool:
+    """Only start the grace timer on a non-empty answer when enabled."""
+    value = os.environ.get("UWR_FANOUT_WAIT_FOR_HIT", "").strip().lower()
+    return value in ("1", "true", "yes", "on")
+
+
 def fanout_grace() -> float:
     """``UWR_FANOUT_GRACE``: seconds to wait for stragglers once one has answered.
 
     ``0`` means "wait for every provider", still bounded by ``chain_deadline()``.
     """
     return max(0.0, _float_env("UWR_FANOUT_GRACE", DEFAULT_FANOUT_GRACE))
-

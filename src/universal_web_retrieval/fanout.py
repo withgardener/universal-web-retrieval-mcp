@@ -25,7 +25,7 @@ RRF_K = 60
 
 # Query parameters that never change which page is being linked to.
 _TRACKING_PARAMS = frozenset({
-    "gclid", "fbclid", "mc_cid", "mc_eid", "ref", "ref_src", "spm",
+    "gclid", "fbclid", "mc_cid", "mc_eid", "ref_src", "spm",
 })
 _TRACKING_PREFIXES = ("utm_",)
 

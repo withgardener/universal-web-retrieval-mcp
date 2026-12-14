@@ -355,7 +355,7 @@ class ProviderRouter:
         Bound by ONE deadline: every provider runs on its own daemon thread with
         ``remaining`` as its timeout override, each reports one record on a
         shared queue, and the collector stops waiting ``grace`` seconds after the
-        first non-empty answer (``grace == 0`` waits for everyone). A worker still
+        first successful answer (optionally the first hit) (``grace == 0`` waits for everyone). A worker still
         running thereafter is recorded as ``skipped:grace`` / ``skipped:deadline``
         while its eventual result is discarded.
 
@@ -371,6 +371,7 @@ class ProviderRouter:
             deadline = time.monotonic() + config.chain_deadline()
         started = time.monotonic()
         grace = config.fanout_grace()
+        wait_for_hit = config.fanout_wait_for_hit()
         slots = config.fanout_providers()
 
         # Plan in chain order. not_configured providers are recorded in attempts
@@ -493,11 +494,9 @@ class ProviderRouter:
             for name, record in arrived:
                 received += 1
                 records[name] = record
-                # Any OK answer starts the grace clock, empty or not (0.3.1): an
-                # empty answer is a real answer, and waiting the full deadline
-                # for stragglers after it would make "no matches" the slowest
-                # possible query.
-                if record["outcome"] == "ok" and record["finished_at"] <= deadline:
+                # Empty replies still count as successes under either policy.
+                if (record["outcome"] == "ok" and record["finished_at"] <= deadline
+                        and (not wait_for_hit or record["results"] > 0)):
                     finished = record["finished_at"]
                     if first_ok_at is None or finished < first_ok_at:
                         first_ok_at = finished

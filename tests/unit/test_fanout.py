@@ -287,6 +287,20 @@ def test_each_provider_gets_remaining_deadline_as_timeout(monkeypatch):
 
 
 # ---------------------------------------------------------------- grace
+@pytest.mark.parametrize("wait", [False, True])
+def test_fast_empty_before_late_hit(monkeypatch, wait):
+    monkeypatch.setenv("UWR_SEARCH_MODE", "fanout")
+    monkeypatch.setenv("UWR_FANOUT_GRACE", "0.05")
+    monkeypatch.delenv("UWR_FANOUT_WAIT_FOR_HIT", raising=False)
+    if wait:
+        monkeypatch.setenv("UWR_FANOUT_WAIT_FOR_HIT", "true")
+    router = router_with(StubProvider("empty", rows=[]), StubProvider("hit", delay=0.3))
+    result = router.search("q", 5)
+    assert bool(result.results) is wait
+    assert result.attempts[0]["results"] == 0
+    assert result.attempts[1]["outcome"] == ("ok" if wait else "skipped:grace")
+
+
 def test_grace_cutoff_marks_stragglers_skipped(monkeypatch):
     monkeypatch.setenv("UWR_SEARCH_MODE", "fanout")
     monkeypatch.setenv("UWR_FANOUT_GRACE", "0.15")
@@ -510,10 +524,16 @@ def test_auth_failure_is_still_loud(monkeypatch, caplog):
     "https://www.example.com/docs/?utm_source=news&b=2&a=1#intro",
     "https://EXAMPLE.com/docs?a=1&b=2",
     "https://example.com/docs/?b=2&a=1&gclid=xyz",
-    "https://example.com/docs?a=1&b=2&ref=hn&spm=abc",
+    "https://example.com/docs?a=1&b=2&ref_src=hn&spm=abc",
 ])
 def test_dedupe_key_collapses_noise(variant):
     assert dedupe_key(variant) == dedupe_key("https://example.com/docs?a=1&b=2")
+
+
+def test_dedupe_key_preserves_version_refs():
+    url = "https://example.com/docs?ref="
+    assert dedupe_key(url + "v1") != dedupe_key(url + "v2")
+    assert dedupe_key(url + "v1") == dedupe_key(url + "v1&utm_source=news")
 
 
 def test_dedupe_key_keeps_meaningful_differences():

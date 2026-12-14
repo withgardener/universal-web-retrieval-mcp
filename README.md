@@ -120,6 +120,7 @@ uwr                                # or: PYTHONPATH=src python -m universal_web_
 | `UWR_DISABLED_PROVIDERS` | *(empty)* | Names switched off everywhere, e.g. `bocha,deepseek` |
 | `UWR_SEARCH_MODE` | `failover` | `failover` (first success wins) or `fanout` (query N providers, merge). Unknown values warn once and use `failover` |
 | `UWR_SEARCH_FANOUT` | `3` | Max providers queried concurrently in fan-out mode (≥ 1, clamped to the chain length) |
+| `UWR_FANOUT_WAIT_FOR_HIT` | `false` | Set to `true` to start grace on the first non-empty answer. Empty answers still count as successes. |
 | `UWR_FANOUT_GRACE` | `5` | Seconds to wait for stragglers after the first fan-out answer; `0` waits for all (still deadline-bounded) |
 
 Resolution rules:
@@ -343,13 +344,14 @@ Every one of those links is either free or priced per call (see the table below)
 
 | Mode | Behaviour | Cost per search |
 |---|---|---|
-| `failover` (default) | Walks the chain in order; the first provider that returns OK wins, even with no hits | one provider call |
-| `fanout` | Queries the first N eligible providers **concurrently**, waits `UWR_FANOUT_GRACE` seconds for stragglers once the first answer (hit or empty) arrives, then merges and rank-fuses everything that arrived | N provider calls |
+| `failover` (default) | Walks the chain in order; stops at the first non-empty result and accepts empty answers if no hits are found | up to the chain length |
+| `fanout` | Queries the first N eligible providers **concurrently**, waits `UWR_FANOUT_GRACE` seconds for stragglers once the first answer (hit or empty by default) arrives, then merges and rank-fuses everything that arrived | N provider calls |
 
 The trade-off: fan-out spends **N× provider quota per search**, and its latency is
-bounded by the grace window (at most `UWR_FANOUT_GRACE` seconds more than the
-fastest provider) and by the shared chain deadline (`WEB_RETRIEVAL_TIMEOUT`) —
-never by the slowest provider. In exchange it buys agreement: a page several
+bounded by the shared chain deadline (`WEB_RETRIEVAL_TIMEOUT`). With
+`UWR_FANOUT_WAIT_FOR_HIT=true`, a fast empty answer cannot cut off a later hit,
+but a query without hits may wait until the deadline. Grace of zero always
+waits for all providers within that deadline. In exchange it buys agreement: a page several
 providers return outranks a page only one of them found, which is what you want
 when a wrong first hit is expensive.
 
@@ -390,7 +392,7 @@ Merging (`fanout.py`):
    — as does a default port (`:80` for http, `:443` for https). The host is
    IDNA-normalised with any leading `www.` stripped (non-default ports and IPv6
    literals preserved), the fragment and tracking parameters (`utm_*`, `gclid`,
-   `fbclid`, `mc_cid`, `mc_eid`, `ref`, `ref_src`, `spm`) dropped, remaining
+   `fbclid`, `mc_cid`, `mc_eid`, `ref_src`, `spm`) dropped, remaining
    parameters sorted, and a trailing `/` removed (except for the root path). The
    output keeps the best-ranked occurrence's original URL, not the key.
 2. Reciprocal Rank Fusion: `score = Σ 1/(60 + rank)` over every provider that
