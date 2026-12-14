@@ -2,11 +2,46 @@
 
 All notable changes to this project. Format: Keep a Changelog; versioning: SemVer.
 
-## Unreleased
+## 0.3.2 — 2026-12-14
 
 ### Added
 
 - **Webz.io News Search** (`webz`) — keyed provider for the official `GET https://api.webz.io/api/news` endpoint (`WEBZ_API_TOKEN` required, `Authorization: Bearer`). Global news index covering recent articles (default last ~30 days), accepts the same natural-language query plus `language`/`country`/`published`/`sentiment`/`domain`/`ticker` filters. Search-only (`Capability.SEARCH`), appended to `_BUILD_ORDER` at the end; opt-in via `UWR_SEARCH_CHAIN` or a per-call `providers` override. Snippets are capped at ~500 chars and the full `posts` payload stays untouched. Not in any default chain.
+- **Search cache (opt-in).** `UWR_CACHE_ENABLED=true` makes identical concurrent
+  `web_search` calls share one in-flight request (single flight) and reuses
+  successful non-empty answers for `UWR_CACHE_TTL` seconds (default `300`, `0`
+  keeps sharing only) in a per-router LRU of `UWR_CACHE_MAX_ENTRIES` (default
+  `256`). Off by default, so failover and fan-out behave exactly as in 0.3.1.
+  Keys cover query, limit, mode, chain and credentials without storing raw
+  secrets; explicit Python deadlines and every `web_fetch` bypass reuse; failed
+  or skipped attempts are never cached.
+- **Concurrency gates (opt-in).** `UWR_MAX_CONCURRENCY` caps in-flight provider
+  calls process-wide and `UWR_PROVIDER_MAX_CONCURRENCY` caps them per provider,
+  across search and fetch. Both default `0` (unlimited, no lock contention
+  beyond a counter). Admission is non-blocking: at capacity the attempt is
+  recorded as `skipped:capacity` instead of queuing another upstream request,
+  failover walks on and fan-out keeps its original selection.
+- **Circuit breaker (opt-in).** `UWR_CIRCUIT_FAILURES=N` pauses a provider after
+  `N` consecutive classified failures — HTTP 429, 5xx, authentication failures,
+  HTTPX transport errors and timeout/connection errors; unclassified provider
+  errors do not count — for `UWR_CIRCUIT_COOLDOWN` seconds (default `60`,
+  minimum `1`). Default `0` keeps it off. Search and fetch are separate
+  process-local circuits, a changed API key resets the state, one request probes
+  recovery after the cooldown, and a paused provider shows `skipped:circuit` in
+  `attempts`.
+- **`UWR_FANOUT_WAIT_FOR_HIT`** (default `false`). When `true`, the fan-out
+  grace clock starts on the first *non-empty* answer instead of the first
+  answer, so a fast empty reply from one provider can no longer cut off a later
+  hit; empty answers still count as successes for the outcome, and a query with
+  no hits may wait until the deadline.
+
+### Fixed
+
+- **`ref` is no longer treated as a tracking parameter.** `dedupe_key()` dropped
+  every `ref` query parameter, so `?ref=v1` and `?ref=v2` — different pages on
+  sites that use `ref` as a real selector — collapsed into one fan-out row and
+  one of them disappeared. `ref` now stays in the key; `ref_src`, `utm_*`,
+  `gclid`, `fbclid`, `mc_cid`, `mc_eid` and `spm` are still dropped.
 
 ## 0.3.1 — 2026-11-14
 
