@@ -317,6 +317,17 @@ Batch behavior: `urls` is capped at **5 per call** (larger batches are rejected 
 
 **Credential handling (0.3.1, changed).** Diagnostic text — `error` strings, `attempts` outcomes, the `AUTH FAILURE` log lines — is scrubbed of configured key values, `NAME=value` key assignments, bearer tokens and credential-bearing query parameters (`?token=`, `?sig=`, `?api_key=`, …). A structured diagnostic field is scrubbed **recursively**: an `error` or `errors` value that is a mapping or a list has every string inside it treated the same way, at any depth, while codes and counts keep their types. **Successful payloads are no longer pattern-rewritten**: a fetched page may legitimately contain signed URLs (`?sig=…`) and rewriting them produced links that no longer work. The only pass over a success payload removes the exact values of credentials configured in this process (a page echoing your key is a leak by definition), and that pass also covers anything nested. Trust boundary: this server hands the payload to the calling agent and does not write it to its own log — what the client then does with it (transcript, chat log, model provider) is outside this server's control, see the echo note above; third-party signed URLs inside page content belong to that page's publisher and are returned as-is.
 
+## Circuit breaker
+
+Set `UWR_CIRCUIT_FAILURES=3` to pause a provider after three consecutive
+classified HTTP 429, 5xx, authentication failures, HTTPX transport errors or Python timeout
+and connection errors. The default is off (0). Unclassified provider errors
+do not count. Search and fetch have separate process-local circuits.
+Changing the API key resets the circuit. After `UWR_CIRCUIT_COOLDOWN`
+seconds (default 60, minimum 1), one request probes recovery. A successful
+response, including zero hits, resets failures. While paused, attempts show
+`skipped:circuit`. A skipped fan-out provider still occupies its selected slot.
+
 ## Routing & fallback
 
 | Capability | Default chain | Optional members, on request only |
