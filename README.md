@@ -445,6 +445,16 @@ costs one extra session, not correctness. A straggler that outlives the grace
 window keeps running in its daemon thread; the collector never joins it, it cannot
 delay interpreter exit, and the result it eventually posts is dropped.
 
+## Concurrent provider calls
+
+Set `UWR_MAX_CONCURRENCY=16` for a process-wide limit and
+`UWR_PROVIDER_MAX_CONCURRENCY=4` for a limit per provider across search
+and fetch. Both default to unlimited (0). Each process counts independently.
+At capacity the router records `skipped:capacity` without queuing a request.
+Failover continues down the chain. Fan-out keeps the original selection and
+starts no thread for a skipped provider. If all are busy the call fails with
+the attempt trail. Late workers retain their slots until they finish.
+
 ## Provider behavior
 
 The built-in chain remains `anysearch,tavily,ddgs` for search and fetch; all newly added providers are opt-in unless explicitly listed in `UWR_SEARCH_CHAIN`, `UWR_FETCH_CHAIN`, or a per-call `providers` override. Jina is keyless but deliberately absent from defaults.
