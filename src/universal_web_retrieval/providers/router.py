@@ -44,6 +44,7 @@ import threading
 import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from ..capacity import capacity
 from .. import config
 from .. import netguard
 from ..errors import (AuthMode, Capability, InvalidInputError, Provider, ProviderError,
@@ -316,6 +317,10 @@ class ProviderRouter:
                 errors.append(f"chain deadline ({config.chain_deadline():.0f}s) "
                               f"reached before {name}")
                 break
+            if not capacity.acquire(name):
+                _skip(name, "capacity")
+                errors.append(f"{name}: skipped (capacity)")
+                continue
             # Hard upper bound: each attempt gets min(provider timeout, remaining),
             # so one slow provider can never push the walk past the deadline.
             try:
@@ -351,6 +356,8 @@ class ProviderRouter:
             except Exception as exc:  # noqa: BLE001 — unknown errors are still chain-eligible
                 attempts.append({"provider": name, "outcome": f"error:{str(exc)[:150]}"})
                 errors.append(f"{name}: {str(exc)[:150]}")
+            finally:
+                capacity.release(name)
         if empty_result is not None:
             # At least one link answered OK (with zero rows) and none produced
             # hits: that is a successful empty result, not a chain failure. The
@@ -443,6 +450,9 @@ class ProviderRouter:
                 record = records.get(name)
                 if record is None:
                     continue
+                if record["outcome"] == "skipped:capacity":
+                    errors.append(f"{name}: skipped (capacity)")
+                    continue
                 if record["outcome"] == "ok":
                     # Unreachable: any OK record is a success, handled by the
                     # caller before it builds a failure message.
@@ -471,10 +481,24 @@ class ProviderRouter:
         # pool — and an abandoned daemon thread cannot hold interpreter exit.
         outbox: "queue.Queue[Tuple[str, Dict[str, Any]]]" = queue.Queue()
         for provider in planned:
-            budget = max(0.05, deadline - time.monotonic())
-            threading.Thread(target=_fanout_worker,
-                             args=(outbox, provider, query, limit, budget),
-                             name=f"uwr-fanout-{provider.NAME}", daemon=True).start()
+            budget = deadline - time.monotonic()
+            if budget < 0.1:
+                outbox.put((provider.NAME, {"outcome": "skipped:deadline"}))
+                continue
+            if not capacity.acquire(provider.NAME):
+                outbox.put((provider.NAME, {"outcome": "skipped:capacity"}))
+                continue
+            # Reserve before spawning. A worker that outlives grace still
+            # occupies its slot until the upstream call actually finishes.
+            try:
+                threading.Thread(
+                    target=capacity.run_reserved,
+                    args=(provider.NAME, _fanout_worker, outbox, provider, query, limit, budget),
+                    name=f"uwr-fanout-{provider.NAME}", daemon=True,
+                ).start()
+            except BaseException:
+                capacity.release(provider.NAME)
+                raise
 
         first_ok_at: Optional[float] = None
         stopped_by: Optional[str] = None
